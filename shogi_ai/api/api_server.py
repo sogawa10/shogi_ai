@@ -710,6 +710,42 @@ def update_board(request: UpdateBoardRequest, game_id: str, user_id: str = Depen
         if conn:
             app.state.db_pool.putconn(conn)
 
+# 現在の手番の合法手を棋譜形式の文字列で返す
+@app.get("/games/{game_id}/legal-moves", response_model=LegalMovesResponse)
+def get_legal_moves(game_id: str, user_id: str = Depends(get_current_user)):
+    board = 盤面()
+    conn = None
+    try:
+        # posgreSQLに接続
+        conn = app.state.db_pool.getconn()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT kifu, status
+                    FROM games
+                    WHERE game_id = %s
+                    AND created_by_user_id = %s;
+                """, (game_id, user_id))
+                result = cur.fetchone()
+                if result is None:
+                    raise HTTPException(status_code=404, detail="⚠ 対局が見つかりません。")
+        kifu, status = result
+        if status != "PLAYING":
+            return LegalMovesResponse(moves=[])
+        board.load_kifu(kifu)
+        # 盤面の合法手を生成する（/moves の合法手判定と同じ処理）
+        board_moves = board.generate_board_moves(board.turn)
+        uchite = board.generate_uchite(board.turn)
+        legal_moves = board.filter_shogi_rules(board_moves, uchite)
+        return LegalMovesResponse(moves=[move.to_string() for move in legal_moves])
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if conn:
+            app.state.db_pool.putconn(conn)
+
 # first-partyのAIの手を盤面に適応
 @app.post("/games/{game_id}/ai-move", response_model=AiMoveResponse)
 def ai_move(game_id: str, user_id: str = Depends(get_current_user)):

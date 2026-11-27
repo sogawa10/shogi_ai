@@ -121,3 +121,6 @@ class AiMoveResponse(BaseModel):
     kifu: str
     result: Literal["SENTE_WIN", "GOTE_WIN", "DRAW"] | None = None
     result_type: Literal["CHECKMATE", "NYUGYOKU", "SENNICHITE", "RENZOKU_OTE_SENNICHITE", "MAX_MOVE"] | None = None
+
+class LegalMovesResponse(BaseModel):
+    moves: list[str]
